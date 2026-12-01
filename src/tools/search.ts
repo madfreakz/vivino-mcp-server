@@ -6,10 +6,14 @@ export const searchInputSchema = {
   query: z.string().min(1)
     .describe('Search term: wine name, winery, region, grape variety, or style'),
   page: z.number().int().min(1).default(1)
-    .describe('Page number (1-based) over the matched wines'),
-  per_page: z.number().int().min(1).max(50).default(25)
-    .describe('Results per page (max 50)'),
+    .describe(
+      "Page of Vivino's results (1-based). Each page is 24 vintage listings, which " +
+      'collapse to roughly 10-20 distinct wines. Keep paging while has_more is true.'
+    ),
 };
+
+/** Vintage listings per page of Vivino's explore results (fixed by Vivino). */
+export const VIVINO_SEARCH_PAGE_SIZE = 24;
 
 const HTML_ENTITIES: Record<string, string> = {
   '&amp;': '&',
@@ -24,6 +28,7 @@ const HTML_ENTITIES: Record<string, string> = {
 function decodeEntities(s: string): string {
   return s
     .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
     .replace(/&[a-z]+;/gi, (e) => HTML_ENTITIES[e] ?? e);
 }
 
@@ -59,22 +64,39 @@ export function parseVivinoSearchHtml(html: string): VivinoSearchResult[] {
   return results;
 }
 
+/**
+ * The total number of vintage listings matching the search, from the
+ * `records_matched` field in the page's embedded (HTML-escaped) JSON. Not
+ * `buyable_records_matched`. Null when the page does not carry it.
+ */
+export function parseRecordsMatched(html: string): number | null {
+  const m = html.match(/(?:&quot;|")records_matched(?:&quot;|"):(\d+)/);
+  return m ? Number(m[1]) : null;
+}
+
+/** Whether Vivino has listings beyond `page`. Unknown total: assume a full page means more. */
+export function searchHasMore(page: number, recordsMatched: number | null, cardsOnPage: number): boolean {
+  if (recordsMatched === null) return cardsOnPage >= VIVINO_SEARCH_PAGE_SIZE;
+  return page * VIVINO_SEARCH_PAGE_SIZE < recordsMatched;
+}
+
 export async function searchWines(args: {
   query: string;
   page: number;
-  per_page: number;
 }): Promise<{ content: Array<{ type: 'text'; text: string }> }> {
   try {
-    const html = await fetchWineSearch(args.query);
-    const all = parseVivinoSearchHtml(html);
-    const start = (args.page - 1) * args.per_page;
-    const results = all.slice(start, start + args.per_page);
+    const html = await fetchWineSearch(args.query, args.page);
+    const results = parseVivinoSearchHtml(html);
+    const recordsMatched = parseRecordsMatched(html);
+    const cardsOnPage = html.split('data-testid="vintagePageLink"').length - 1;
     const result = {
       query: args.query,
       page: args.page,
-      per_page: args.per_page,
-      total_matches: all.length,
-      has_more: start + args.per_page < all.length,
+      // Vintage listings across all pages, as Vivino counts them. Results are
+      // deduped to distinct wines, so this is an upper bound on wines.
+      total_listings: recordsMatched,
+      total_pages: recordsMatched === null ? null : Math.ceil(recordsMatched / VIVINO_SEARCH_PAGE_SIZE),
+      has_more: searchHasMore(args.page, recordsMatched, cardsOnPage),
       results,
     };
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };

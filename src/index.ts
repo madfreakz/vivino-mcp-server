@@ -3,6 +3,8 @@ dotenv.config();
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import type { CallToolResult, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
+import type { ZodTypeAny } from 'zod';
 
 import { ratingsInputSchema, getUserRatings } from './tools/ratings';
 import { wineDetailsInputSchema, tasteProfileInputSchema, getWineDetails, getWineTasteProfile } from './tools/wines';
@@ -15,7 +17,23 @@ const server = new McpServer({
   version: '1.0.0',
 });
 
-server.registerTool(
+// The SDK's registerTool generics (zod v3/v4 compat) send tsc into
+// unbounded type instantiation (4 GB heap OOM) when it infers the handler
+// args from these schemas. Each handler already types its own input, so
+// register through a non-generic signature to keep full type checking fast.
+type RegisterTool = (
+  name: string,
+  config: {
+    title: string;
+    description: string;
+    inputSchema: Record<string, ZodTypeAny>;
+    annotations: ToolAnnotations;
+  },
+  handler: (args: any) => Promise<CallToolResult>
+) => void;
+const registerTool = server.registerTool.bind(server) as unknown as RegisterTool;
+
+registerTool(
   'vivino_get_user_ratings',
   {
     title: 'Get My Vivino Ratings',
@@ -32,7 +50,7 @@ server.registerTool(
   getUserRatings
 );
 
-server.registerTool(
+registerTool(
   'vivino_get_wine_details',
   {
     title: 'Get Wine Details',
@@ -47,7 +65,7 @@ server.registerTool(
   getWineDetails
 );
 
-server.registerTool(
+registerTool(
   'vivino_get_wine_taste_profile',
   {
     title: 'Get Wine Taste Profile',
@@ -62,7 +80,7 @@ server.registerTool(
   getWineTasteProfile
 );
 
-server.registerTool(
+registerTool(
   'vivino_get_wine_reviews',
   {
     title: 'Get Wine Reviews',
@@ -76,7 +94,7 @@ server.registerTool(
   getWineReviews
 );
 
-server.registerTool(
+registerTool(
   'vivino_search_wines',
   {
     title: 'Search Wines',
@@ -91,7 +109,7 @@ server.registerTool(
   searchWines
 );
 
-server.registerTool(
+registerTool(
   'vivino_sync_to_obsidian',
   {
     title: 'Sync Wine Ratings to Obsidian',

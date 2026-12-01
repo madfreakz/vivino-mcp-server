@@ -167,9 +167,9 @@ Search the Vivino catalog.
 
 **Parameters:**
 - `query` (string, required) — Wine name, winery, region, or grape
-- `country_codes` (string array) — Filter: country codes (e.g., "fr", "it", "us")
-- `wine_type_ids` (number array) — Filter: 1=Red, 2=White, 3=Sparkling, 4=Rosé, 7=Dessert, 24=Fortified
-- `min_rating` / `max_rating` (number, 1.0–5.0) — Filter by community rating
+- `page` (number, default: 1) — Page of Vivino's results. Each page is 24 vintage listings, deduped to roughly 10–20 distinct wines
+
+**Returns:** `results` (wine ID, name, winery, URL), plus `total_listings` and `total_pages` as Vivino counts them, and `has_more`. Keep paging while `has_more` is true. There are no rating, country or type filters: the search page only exposes id, name, winery and URL, so use `vivino_get_wine_details` for the rest.
 
 ### vivino_sync_to_obsidian
 

@@ -102,6 +102,8 @@ registerTool(
       "Search Vivino's wine catalog by name, winery, region, or grape variety. " +
       'Returns matching wines with their Vivino wine ID, winery, and URL. ' +
       'Use this to find the Vivino ID for a wine you can name, or to discover wines. ' +
+      'Paginated by Vivino (24 vintage listings per page, deduped to distinct wines): ' +
+      'total_listings is the full match count; keep requesting the next page while has_more is true. ' +
       'For ratings, region, grapes, ABV, and taste data, pass a returned wine_id to vivino_get_wine_details.',
     inputSchema: searchInputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false },

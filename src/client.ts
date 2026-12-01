@@ -249,10 +249,16 @@ export async function fetchWineReviews(wineId: number, page: number, perPage: nu
 // text search is the server-rendered page /search/wines?q= (302s to
 // /en/explore?search_term=). We fetch that HTML and let the caller parse the
 // result cards (see parseVivinoSearchHtml in tools/search.ts). Returns raw HTML.
-export async function fetchWineSearch(query: string): Promise<string> {
+/**
+ * One page of Vivino's server-rendered wine search. `/search/wines?q=` 302s to
+ * `/en/explore?search_term=` and drops any paging, so go there directly: it
+ * takes `page` (1-based, 24 vintage cards per page) and embeds the total as
+ * `records_matched`.
+ */
+export async function fetchWineSearch(query: string, page = 1): Promise<string> {
   const res = await withRetry(() =>
-    axios.get(`${VIVINO_BASE_URL}/search/wines`, {
-      params: { q: query },
+    axios.get(`${VIVINO_BASE_URL}/en/explore`, {
+      params: { search_term: query, page },
       headers: baseHeaders(),
       timeout: 20_000,
     })

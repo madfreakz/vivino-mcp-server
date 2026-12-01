@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { parseTasteProfile, parseWineDetails } from '../tools/wines';
-import { parseVivinoSearchHtml } from '../tools/search';
+import { parseVivinoSearchHtml, parseRecordsMatched, searchHasMore } from '../tools/search';
 import { extractPageInformation } from '../client';
 
 describe('parseTasteProfile', () => {
@@ -227,5 +227,43 @@ describe('extractPageInformation', () => {
 
   it('returns null when no pageInformation blob exists', () => {
     expect(extractPageInformation('<html><body>nothing</body></html>')).toBeNull();
+  });
+});
+
+describe('search pagination (issue #2)', () => {
+  // The explore page embeds its state as HTML-escaped JSON. Captured live
+  // 2026-11-30 for search_term=barolo: 1134 listings, 24 per page.
+  const ESCAPED =
+    '&quot;suffix&quot;:null}},&quot;records_matched&quot;:1134,&quot;matches&quot;:[' +
+    '&quot;view&quot;:&quot;buyable&quot;,&quot;buyable_records_matched&quot;:977,';
+
+  it('reads records_matched, not buyable_records_matched', () => {
+    expect(parseRecordsMatched(ESCAPED)).toBe(1134);
+    expect(parseRecordsMatched('{"records_matched":72}')).toBe(72);
+    expect(parseRecordsMatched('&quot;records_matched&quot;:0,')).toBe(0);
+  });
+
+  it('decodes hex entities in names (live: &#x27;Les Fleurières&#x27;)', () => {
+    const html = `<a data-testid="vintagePageLink" href="/en/x/w/5"><div class="wineInfoVintage__truncate--Ab1">Hospices de Nuits</div><div class="wineInfoVintage__vintage--Cd2">Cuvée &#x27;Les Fleurières&#x27; 2022</div></a>`;
+    expect(parseVivinoSearchHtml(html)[0].name).toBe("Cuvée 'Les Fleurières' 2022");
+  });
+
+  it('returns null when the page carries no total', () => {
+    expect(parseRecordsMatched('<html></html>')).toBeNull();
+    expect(parseRecordsMatched('&quot;buyable_records_matched&quot;:5')).toBeNull();
+  });
+
+  it('has_more follows the total: 1134 listings is 48 pages', () => {
+    expect(searchHasMore(1, 1134, 24)).toBe(true);
+    expect(searchHasMore(47, 1134, 24)).toBe(true);
+    expect(searchHasMore(48, 1134, 6)).toBe(false);
+    expect(searchHasMore(1, 10, 10)).toBe(false);
+    expect(searchHasMore(1, 24, 24)).toBe(false);
+    expect(searchHasMore(1, 0, 0)).toBe(false);
+  });
+
+  it('without a total, a full page means there may be more', () => {
+    expect(searchHasMore(1, null, 24)).toBe(true);
+    expect(searchHasMore(1, null, 7)).toBe(false);
   });
 });
